@@ -1,0 +1,128 @@
+// MoleCheck AI - Prisma Schema
+// Database: PostgreSQL
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SubscriptionStatus {
+  FREE
+  PREMIUM
+}
+
+enum Relation {
+  SELF
+  SPOUSE
+  PARENT
+  CHILD
+  OTHER
+}
+
+enum ReminderFrequency {
+  MONTHLY
+  QUARTERLY
+  CUSTOM
+}
+
+enum RiskLevel {
+  LOW
+  MONITOR
+  SEE_DERMATOLOGIST
+}
+
+model User {
+  id                 String             @id @default(uuid())
+  email              String             @unique
+  passwordHash       String
+  name               String?
+  birthYear          Int?
+  isCaregiver        Boolean            @default(false)
+  subscriptionStatus SubscriptionStatus @default(FREE)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  profiles Profile[]
+
+  @@index([email])
+}
+
+model Profile {
+  id       String   @id @default(uuid())
+  userId   String
+  label    String // e.g., "Me", "Dad", "Child"
+  relation Relation @default(SELF)
+  notes    String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  lesions       Lesion[]
+  reminders     Reminder[]
+  doctorReports DoctorReport[]
+
+  @@index([userId])
+}
+
+model Lesion {
+  id           String   @id @default(uuid())
+  profileId    String
+  label        String // Free text, e.g., "Left shoulder near scar"
+  locationHint String? // e.g., "left upper back"
+  isSingleMole Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  photos     LesionPhoto[]
+  reminders  Reminder[]
+
+  @@index([profileId])
+}
+
+model LesionPhoto {
+  id               String     @id @default(uuid())
+  lesionId         String
+  imageUrl         String
+  takenAt          DateTime   @default(now())
+  note             String?
+  aiRiskLevel      RiskLevel?
+  aiSummaryTitle   String?
+  aiSummaryMessage String?
+  abcdeJson        String? // JSON string for ABCDE flags
+
+  lesion Lesion @relation(fields: [lesionId], references: [id], onDelete: Cascade)
+
+  @@index([lesionId])
+  @@index([takenAt])
+}
+
+model Reminder {
+  id        String            @id @default(uuid())
+  profileId String
+  lesionId  String? // Nullable - can be general reminder
+  title     String
+  frequency ReminderFrequency @default(MONTHLY)
+  nextAt    DateTime
+  createdAt DateTime          @default(now())
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  lesion  Lesion?  @relation(fields: [lesionId], references: [id], onDelete: SetNull)
+
+  @@index([profileId])
+  @@index([nextAt])
+}
+
+model DoctorReport {
+  id          String   @id @default(uuid())
+  profileId   String
+  generatedAt DateTime @default(now())
+  reportJson  String // JSON string for easy regeneration of PDF
+
+  profile Profile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@index([profileId])
+}
